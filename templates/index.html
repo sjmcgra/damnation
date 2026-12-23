@@ -74,6 +74,34 @@
             gap: 10px;
             flex-wrap: wrap;
         }
+
+        .tag-filter {
+            border: 1px solid #404040;
+            border-radius: 4px;
+            padding: 8px 10px;
+            margin: 0;
+            min-width: 220px;
+        }
+
+        .tag-filter legend {
+            color: #999;
+            padding: 0 4px;
+            font-size: 12px;
+        }
+
+        .tag-filter-options {
+            display: flex;
+            gap: 8px 14px;
+            flex-wrap: wrap;
+            max-height: 84px;
+            overflow-y: auto;
+        }
+
+        .tag-filter label {
+            color: #e0e0e0;
+            font-size: 14px;
+            white-space: nowrap;
+        }
         
         .stats {
             padding: 12px 20px;
@@ -799,6 +827,17 @@
                     <option value="photoshop" {% if selected_type == 'photoshop' %}selected{% endif %}>Photoshop</option>
                 </select>
 
+                <select name="exclude_type" onchange="this.form.submit()">
+                    <option value="">Exclude Type</option>
+                    <option value="image" {% if selected_exclude_type == 'image' %}selected{% endif %}>Exclude Images</option>
+                    <option value="video" {% if selected_exclude_type == 'video' %}selected{% endif %}>Exclude Videos</option>
+                    <option value="audio" {% if selected_exclude_type == 'audio' %}selected{% endif %}>Exclude Audio</option>
+                    <option value="model" {% if selected_exclude_type == 'model' %}selected{% endif %}>Exclude 3D Models</option>
+                    <option value="motion" {% if selected_exclude_type == 'motion' %}selected{% endif %}>Exclude Motion</option>
+                    <option value="garageband" {% if selected_exclude_type == 'garageband' %}selected{% endif %}>Exclude GarageBand</option>
+                    <option value="photoshop" {% if selected_exclude_type == 'photoshop' %}selected{% endif %}>Exclude Photoshop</option>
+                </select>
+
                 <select name="used" onchange="this.form.submit()">
                     <option value="" {% if selected_used == '' %}selected{% endif %}>All Usage</option>
                     <option value="used" {% if selected_used == 'used' %}selected{% endif %}>Used</option>
@@ -812,6 +851,17 @@
                     {% endfor %}
                     <option value="none" {% if selected_status == 'none' %}selected{% endif %}>No Status</option>
                 </select>
+
+                <fieldset class="tag-filter">
+                    <legend>Filter by tags (match any)</legend>
+                    <div class="tag-filter-options">
+                        {% for tag in current_tags %}
+                        <label><input type="checkbox" name="tag" value="{{ tag }}" {% if tag in selected_tags %}checked{% endif %} onchange="this.form.submit()"> {{ tag }}</label>
+                        {% else %}
+                        <span>No tags available</span>
+                        {% endfor %}
+                    </div>
+                </fieldset>
             </div>
         </form>
     </header>
@@ -826,7 +876,7 @@
         </div>
         <div>
             <button type="button" class="btn-small secondary" onclick="manageReviewStatuses()">Manage statuses</button>
-            {% if not show_all %}<a href="?q={{ query }}{% for project in selected_projects %}&project={{ project|urlencode }}{% endfor %}&type={{ selected_type }}&used={{ selected_used }}&status={{ selected_status }}&all=true">Show All</a> | {% endif %}<a href="/stats">📊 Statistics</a>
+            {% if not show_all %}<a href="?q={{ query }}{% for project in selected_projects %}&project={{ project|urlencode }}{% endfor %}&type={{ selected_type }}&exclude_type={{ selected_exclude_type }}{% for tag in selected_tags %}&tag={{ tag|urlencode }}{% endfor %}&used={{ selected_used }}&status={{ selected_status }}&all=true">Show All</a> | {% endif %}<a href="/stats">📊 Statistics</a>
         </div>
     </div>
     
@@ -988,7 +1038,7 @@
     {% if not show_all and total_pages > 1 %}
     <div class="pagination">
         {% if has_prev %}
-        <a href="?q={{ query }}{% for project in selected_projects %}&project={{ project|urlencode }}{% endfor %}&type={{ selected_type }}&used={{ selected_used }}&status={{ selected_status }}&page={{ page - 1 }}" class="btn-pagination">← Previous</a>
+        <a href="?q={{ query }}{% for project in selected_projects %}&project={{ project|urlencode }}{% endfor %}&type={{ selected_type }}&exclude_type={{ selected_exclude_type }}{% for tag in selected_tags %}&tag={{ tag|urlencode }}{% endfor %}&used={{ selected_used }}&status={{ selected_status }}&page={{ page - 1 }}" class="btn-pagination">← Previous</a>
         {% else %}
         <span class="btn-pagination-disabled">← Previous</span>
         {% endif %}
@@ -998,7 +1048,7 @@
         </div>
         
         {% if has_next %}
-        <a href="?q={{ query }}{% for project in selected_projects %}&project={{ project|urlencode }}{% endfor %}&type={{ selected_type }}&used={{ selected_used }}&status={{ selected_status }}&page={{ page + 1 }}" class="btn-pagination">Next →</a>
+        <a href="?q={{ query }}{% for project in selected_projects %}&project={{ project|urlencode }}{% endfor %}&type={{ selected_type }}&exclude_type={{ selected_exclude_type }}{% for tag in selected_tags %}&tag={{ tag|urlencode }}{% endfor %}&used={{ selected_used }}&status={{ selected_status }}&page={{ page + 1 }}" class="btn-pagination">Next →</a>
         {% else %}
         <span class="btn-pagination-disabled">Next →</span>
         {% endif %}

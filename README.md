@@ -88,7 +88,7 @@ source .venv/bin/activate
 ```
 
 This installs the Python dependencies into a local `.venv` for the host-side CLI tools (indexer, search, utilities). The container uses its own separate environment.
-On macOS, the installer also offers to install the optional Final Cut Pro URL handler. You can install or remove it later with `tools/macos/install_fcp_handler.sh` or `tools/macos/uninstall_fcp_handler.sh`.
+On macOS, the installer also offers to install the optional DAMnation URL handler. You can install or remove it later with `tools/macos/install_fcp_handler.sh` or `tools/macos/uninstall_fcp_handler.sh`.
 
 If a host-side command reports a missing Python package (for example, `No module named 'PIL'`), install the dependencies into this environment with:
 
@@ -289,15 +289,16 @@ Asset detail pages include Git/DVC history when available. The DVC history panel
 ./dam_restore.sh hokai_ep1 generated_images/scene.png <git_commit> --copy
 ```
 
-## Send to Final Cut Pro
+## Send to Final Cut Pro and Open in Native Applications
 
 The web UI can send one asset from its detail page or multiple selected assets from
-the index page to Final Cut Pro. The browser opens a custom `damnation://` URL;
-an optional native macOS URL handler then runs the host-side exporter. The
-exporter reads the shared `assets.db` using the host paths in `.env`, resolves
-files below `PROJECTS_ROOT`, writes an FCPXML 1.10 event, and opens it in Final
-Cut Pro. Flask does not try to launch a host application or infer host paths from
-the Docker container.
+the index page to Final Cut Pro. Asset detail pages also provide native open
+actions for GarageBand, Motion, and Photoshop. The browser opens a custom
+`damnation://` URL; an optional native macOS URL handler then runs the host-side
+exporter or application opener. These tools read the shared `assets.db` using
+the host paths in `.env`, resolve files below `PROJECTS_ROOT`, and launch the
+requested application. Flask does not try to launch a host application or infer
+host paths from the Docker container.
 
 ### Install the macOS handler
 
@@ -319,8 +320,9 @@ tools/macos/uninstall_fcp_handler.sh
 
 ### Usage
 
-- Open an asset detail page and choose **Send to Final Cut Pro**, or select up
-  to 200 assets on the index page and choose the bulk action.
+- Open an asset detail page and choose **Send to Final Cut Pro**, **Open in
+  GarageBand**, **Open in Motion**, or **Open in Photoshop**, or select up to
+  200 assets on the index page and choose the bulk Final Cut Pro action.
 - Final Cut Pro opens an event named after each asset's project (or a name
   supplied with the exporter `--event` option).
 - Asset tags are added as clip keywords. `favorite` and `rejected` review
@@ -344,6 +346,9 @@ tools/macos/uninstall_fcp_handler.sh
   Motion/GarageBand bundles, unsupported file types, and missing files are
   reported and skipped. Assets present only in DVC/S3 must first be retrieved
   locally; the exporter does not download media from remote storage.
+- Native open actions are available only for compatible local assets:
+  `.band` bundles for GarageBand, `.motn` bundles for Motion, and `.psd` files
+  for Photoshop. The application must be installed on the Mac.
 - If the handler is not registered, rerun
   `tools/macos/install_fcp_handler.sh` and reload the page. If the app does not
   launch, confirm Final Cut Pro is installed and that macOS allows it to open

@@ -187,6 +187,18 @@ def format_file_type(file_type):
     return file_type.split('/')[0].upper()
 
 
+def asset_open_targets(asset):
+    """Return compatible native application targets for an asset."""
+    suffix = Path(asset.get('filepath') or '').suffix.lower()
+    if asset.get('is_bundle') and suffix == '.band':
+        return ['garageband']
+    if asset.get('is_bundle') and suffix == '.motn':
+        return ['motion']
+    if suffix == '.psd':
+        return ['photoshop']
+    return []
+
+
 def normalize_tags(tags):
     """Normalize tags into a comma-separated list string."""
     if tags is None:
@@ -239,6 +251,40 @@ def normalize_status(status):
     return status_value
 
 
+def file_type_filter(file_type, exclude=False):
+    """Return SQL and parameters for a media-type filter."""
+    if file_type == 'motion':
+        sql = "file_type = ?"
+        params = ['application/x-motion']
+    elif file_type == 'garageband':
+        sql = "file_type = ?"
+        params = ['application/x-garageband']
+    elif file_type == 'photoshop':
+        sql = "file_type IN (?, ?, ?)"
+        params = ['image/vnd.adobe.photoshop', 'image/x-photoshop', 'application/photoshop']
+    else:
+        sql = "file_type LIKE ?"
+        params = [f"{file_type}%"]
+
+    if exclude:
+        sql = f"(file_type IS NULL OR NOT ({sql}))"
+
+    return sql, params
+
+
+def get_current_tags(conn):
+    """Return all distinct normalized tags currently stored in the database."""
+    rows = conn.execute(
+        "SELECT tags FROM assets WHERE tags IS NOT NULL AND tags != ''"
+    ).fetchall()
+    tags = set()
+    for row in rows:
+        normalized = normalize_tags(row['tags'])
+        if normalized:
+            tags.update(normalized.split(','))
+    return sorted(tags)
+
+
 def resolve_asset_path(project, filepath):
     """Return the actual file path on disk and the relative path if the asset was moved."""
     return resolve_asset_path_from_root(project, filepath, PROJECTS_ROOT)
@@ -258,6 +304,10 @@ def index():
         project for project in request.args.getlist('project') if project
     ]
     file_type = request.args.get('type', '')
+    exclude_type = request.args.get('exclude_type', '')
+    selected_tags = normalize_tags(request.args.getlist('tag')).split(',')
+    if selected_tags == ['']:
+        selected_tags = []
     used_status = request.args.get('used', '')
     review_status = request.args.get('status', '')
     show_all = request.args.get('all', '').lower() == 'true'
@@ -281,20 +331,22 @@ def index():
         params.extend(selected_projects)
     
     if file_type:
-        if file_type == 'motion':
-            # Special case for Motion files (.motn)
-            sql += " AND file_type = ?"
-            params.append('application/x-motion')
-        elif file_type == 'garageband':
-            # Special case for GarageBand files (.band)
-            sql += " AND file_type = ?"
-            params.append('application/x-garageband')
-        elif file_type == 'photoshop':
-            sql += " AND file_type IN (?, ?, ?)"
-            params.extend(['image/vnd.adobe.photoshop', 'image/x-photoshop', 'application/photoshop'])
-        else:
-            sql += " AND file_type LIKE ?"
-            params.append(f"{file_type}%")
+        type_sql, type_params = file_type_filter(file_type)
+        sql += f" AND {type_sql}"
+        params.extend(type_params)
+
+    if exclude_type:
+        type_sql, type_params = file_type_filter(exclude_type, exclude=True)
+        sql += f" AND {type_sql}"
+        params.extend(type_params)
+
+    if selected_tags:
+        tag_conditions = [
+            "instr(',' || COALESCE(tags, '') || ',', ',' || ? || ',') > 0"
+            for _ in selected_tags
+        ]
+        sql += f" AND ({' OR '.join(tag_conditions)})"
+        params.extend(selected_tags)
 
     if used_status == 'used':
         sql += " AND used = 1"
@@ -398,6 +450,7 @@ def index():
     
     # Get list of projects for filter
     projects = db.execute("SELECT DISTINCT project FROM assets ORDER BY project").fetchall()
+    current_tags = get_current_tags(db)
     review_statuses = get_review_statuses(db)
     
     db.close()
@@ -408,6 +461,9 @@ def index():
                          query=query,
                          selected_projects=selected_projects,
                          selected_type=file_type,
+                         selected_exclude_type=exclude_type,
+                         selected_tags=selected_tags,
+                         current_tags=current_tags,
                          selected_used=used_status,
                          selected_status=review_status,
                          format_file_type=format_file_type,
@@ -568,6 +624,7 @@ def asset_detail(asset_id):
     asset['review_status'] = normalize_status(asset.get('review_status'))
     asset_path, _ = resolve_asset_path(asset['project'], asset['filepath'])
     asset['missing'] = not asset_path.exists()
+    asset['open_targets'] = asset_open_targets(asset)
     
     # Get version history from git
     versions = []

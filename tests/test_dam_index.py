@@ -178,6 +178,102 @@ class DAMPreviewRouteTest(unittest.TestCase):
 
 
 class DAMFinalCutProButtonTest(unittest.TestCase):
+    def test_index_route_filters_by_one_or_more_current_tags(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            db_path = root / "assets.db"
+            projects_root = root / "projects"
+
+            with patch("dam_index.THUMBNAIL_DIR", root / "thumbnails"):
+                DAMIndexer(db_path=db_path, projects_root=projects_root)
+
+            conn = sqlite3.connect(db_path)
+            try:
+                conn.executemany(
+                    """INSERT INTO assets
+                       (project, filepath, filename, file_type, file_size,
+                        tags, indexed_date, is_bundle)
+                       VALUES (?, ?, ?, 'video/quicktime', 5, ?, '2026-11-03', 0)""",
+                    [
+                        ("demo", "alpha.mov", "alpha.mov", "alpha,shared"),
+                        ("demo", "beta.mov", "beta.mov", "beta"),
+                        ("demo", "other.mov", "other.mov", "other"),
+                        ("demo", "prefix.mov", "prefix.mov", "alpha-extra"),
+                    ],
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+            original_values = {
+                "DB_PATH": dam_app.DB_PATH,
+                "THUMBNAIL_DIR": dam_app.THUMBNAIL_DIR,
+                "PROJECTS_ROOT": dam_app.PROJECTS_ROOT,
+            }
+            dam_app.DB_PATH = db_path
+            dam_app.THUMBNAIL_DIR = root / "thumbnails"
+            dam_app.PROJECTS_ROOT = projects_root
+            try:
+                response = dam_app.app.test_client().get(
+                    "/?tag=alpha&tag=beta"
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(b"alpha.mov", response.data)
+                self.assertIn(b"beta.mov", response.data)
+                self.assertNotIn(b"other.mov", response.data)
+                self.assertNotIn(b"prefix.mov", response.data)
+                self.assertIn(b'value="alpha" checked', response.data)
+                self.assertIn(b'value="beta" checked', response.data)
+                self.assertIn(b'value="shared"', response.data)
+            finally:
+                for name, value in original_values.items():
+                    setattr(dam_app, name, value)
+
+    def test_index_route_excludes_selected_media_type(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            db_path = root / "assets.db"
+            projects_root = root / "projects"
+
+            with patch("dam_index.THUMBNAIL_DIR", root / "thumbnails"):
+                DAMIndexer(db_path=db_path, projects_root=projects_root)
+
+            conn = sqlite3.connect(db_path)
+            try:
+                conn.executemany(
+                    """INSERT INTO assets
+                       (project, filepath, filename, file_type, file_size,
+                        tags, indexed_date, is_bundle)
+                       VALUES (?, ?, ?, ?, 5, '', '2026-11-03', 0)""",
+                    [
+                        ("demo", "image.png", "image.png", "image/png"),
+                        ("demo", "clip.motn", "clip.motn", "application/x-motion"),
+                        ("demo", "unknown.bin", "unknown.bin", None),
+                    ],
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+            original_values = {
+                "DB_PATH": dam_app.DB_PATH,
+                "THUMBNAIL_DIR": dam_app.THUMBNAIL_DIR,
+                "PROJECTS_ROOT": dam_app.PROJECTS_ROOT,
+            }
+            dam_app.DB_PATH = db_path
+            dam_app.THUMBNAIL_DIR = root / "thumbnails"
+            dam_app.PROJECTS_ROOT = projects_root
+            try:
+                response = dam_app.app.test_client().get("/?exclude_type=motion")
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(b"image.png", response.data)
+                self.assertIn(b"unknown.bin", response.data)
+                self.assertNotIn(b"clip.motn", response.data)
+                self.assertIn(b'<option value="motion" selected>Exclude Motion</option>', response.data)
+            finally:
+                for name, value in original_values.items():
+                    setattr(dam_app, name, value)
+
     def test_index_route_filters_multiple_projects(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)
@@ -274,6 +370,8 @@ class DAMFinalCutProButtonTest(unittest.TestCase):
             assets_root.mkdir(parents=True)
             (assets_root / "local.png").write_bytes(b"image")
             (assets_root / "bundle.motn").write_bytes(b"bundle")
+            (assets_root / "project.band").mkdir()
+            (assets_root / "art.psd").write_bytes(b"psd")
 
             conn = sqlite3.connect(db_path)
             try:
@@ -296,6 +394,8 @@ class DAMFinalCutProButtonTest(unittest.TestCase):
                         (1, "demo", "missing.png", "missing.png", "image/png", 10, 0),
                         (2, "demo", "local.png", "local.png", "image/png", 10, 0),
                         (3, "demo", "bundle.motn", "bundle.motn", "application/x-motion", 10, 1),
+                        (4, "demo", "project.band", "project.band", "application/x-garageband", 10, 1),
+                        (5, "demo", "art.psd", "art.psd", "image/vnd.adobe.photoshop", 10, 0),
                     ],
                 )
                 conn.commit()
@@ -323,6 +423,13 @@ class DAMFinalCutProButtonTest(unittest.TestCase):
                 bundle = client.get("/asset/3")
                 self.assertIn(b"Send to Final Cut Pro (bundle)", bundle.data)
                 self.assertNotIn(b"href=\"damnation://send-to-fcp?ids=3\"", bundle.data)
+                self.assertIn(b"href=\"damnation://open-in-motion?ids=3\"", bundle.data)
+
+                garageband = client.get("/asset/4")
+                self.assertIn(b"href=\"damnation://open-in-garageband?ids=4\"", garageband.data)
+
+                photoshop = client.get("/asset/5")
+                self.assertIn(b"href=\"damnation://open-in-photoshop?ids=5\"", photoshop.data)
             finally:
                 for name, value in original_values.items():
                     setattr(dam_app, name, value)

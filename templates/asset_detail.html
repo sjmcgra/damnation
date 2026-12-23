@@ -598,12 +598,18 @@
                 </button>
             </div>
             <div class="actions" style="margin-top:10px;">
-                {% if asset.is_bundle %}
-                <span class="fcp-disabled" title="Motion and GarageBand bundle assets cannot be sent to Final Cut Pro.">Send to Final Cut Pro (bundle)</span>
-                {% elif asset.missing %}
+                {% if asset.missing %}
                 <span class="fcp-disabled" title="This asset is not available on the local filesystem.">Send to Final Cut Pro (missing)</span>
+                {% elif asset.is_bundle %}
+                <span class="fcp-disabled" title="Motion and GarageBand bundle assets cannot be sent to Final Cut Pro.">Send to Final Cut Pro (bundle)</span>
                 {% else %}
                 <a class="fcp-button" href="damnation://send-to-fcp?ids={{ asset.id }}">Send to Final Cut Pro</a>
+                {% endif %}
+                {% if not asset.missing %}
+                {% for target in asset.open_targets %}
+                {% set app_name = {'garageband': 'GarageBand', 'motion': 'Motion', 'photoshop': 'Photoshop'}[target] %}
+                <a class="fcp-button" href="damnation://open-in-{{ target }}?ids={{ asset.id }}">Open in {{ app_name }}</a>
+                {% endfor %}
                 {% endif %}
             </div>
         </div>

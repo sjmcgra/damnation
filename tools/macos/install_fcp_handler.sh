@@ -19,6 +19,7 @@ fi
 DAMNATION_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 PYTHON_PATH="$DAMNATION_DIR/.venv/bin/python"
 EXPORTER_PATH="$DAMNATION_DIR/fcpxml_export.py"
+OPENER_PATH="$DAMNATION_DIR/dam_open.py"
 HANDLER_APP="$HOME/Applications/DAMnation Handler.app"
 LOG_DIR="$HOME/Library/Logs/DAMnation"
 LOG_PATH="$LOG_DIR/handler.log"
@@ -33,6 +34,10 @@ if [[ ! -x "$PYTHON_PATH" ]]; then
 fi
 if [[ ! -f "$EXPORTER_PATH" ]]; then
     echo "Missing FCPXML exporter: $EXPORTER_PATH" >&2
+    exit 1
+fi
+if [[ ! -f "$OPENER_PATH" ]]; then
+    echo "Missing DAMnation application opener: $OPENER_PATH" >&2
     exit 1
 fi
 if ! command -v osacompile >/dev/null 2>&1; then
@@ -57,14 +62,15 @@ fi
 mkdir -p "$HOME/Applications" "$LOG_DIR"
 rm -rf "$HANDLER_APP"
 
-"$PYTHON_PATH" - "$APPLE_SCRIPT" "$PYTHON_PATH" "$EXPORTER_PATH" "$FFPROBE_PATH" "$LOG_PATH" <<'PY'
+"$PYTHON_PATH" - "$APPLE_SCRIPT" "$PYTHON_PATH" "$EXPORTER_PATH" "$OPENER_PATH" "$FFPROBE_PATH" "$LOG_PATH" <<'PY'
 import json
 import sys
 from pathlib import Path
 
-script_path, python_path, exporter_path, ffprobe_path, log_path = sys.argv[1:]
+script_path, python_path, exporter_path, opener_path, ffprobe_path, log_path = sys.argv[1:]
 source = '''property pythonPath : @PYTHON_PATH@
 property exporterPath : @EXPORTER_PATH@
+property openerPath : @OPENER_PATH@
 property ffprobePath : @FFPROBE_PATH@
 property logPath : @LOG_PATH@
 
@@ -77,20 +83,24 @@ end logLine
 on open location theURL
     my logLine("Received " & theURL)
     try
-        do shell script "/usr/bin/printf '%s' " & quoted form of theURL & " | /usr/bin/grep -Eq '^damnation://send-to-fcp[?]ids=[0-9,]+$'"
+        do shell script "/usr/bin/printf '%s' " & quoted form of theURL & " | /usr/bin/grep -Eq '^damnation://(send-to-fcp[?]ids=[0-9,]+|open-in-(garageband|motion|photoshop)[?]ids=[0-9]+)$'"
     on error
         my logLine("Ignored unsupported URL")
         return
     end try
 
-    set commandText to "FFPROBE=" & quoted form of ffprobePath & " " & quoted form of pythonPath & " " & quoted form of exporterPath & " --url " & quoted form of theURL & " --open"
+    set scriptPath to openerPath
+    if theURL starts with "damnation://send-to-fcp?" then set scriptPath to exporterPath
+    set commandText to "FFPROBE=" & quoted form of ffprobePath & " " & quoted form of pythonPath & " " & quoted form of scriptPath & " --url " & quoted form of theURL
+    if theURL starts with "damnation://send-to-fcp?" then set commandText to commandText & " --open"
     try
         set outputText to do shell script commandText & " 2>&1"
         my logLine(outputText)
-        set notificationText to "Sent clips to Final Cut Pro"
+        set notificationText to "Opened asset"
         set openFailure to ""
         repeat with outputLine in paragraphs of outputText
             if outputLine starts with "Sent " then set notificationText to outputLine
+            if outputLine starts with "Opened " then set notificationText to outputLine
             if outputLine starts with "Error opening Final Cut Pro:" then set openFailure to outputLine
         end repeat
         if openFailure is not "" then
@@ -108,6 +118,7 @@ end open location
 '''
 source = source.replace("@PYTHON_PATH@", json.dumps(python_path, ensure_ascii=False))
 source = source.replace("@EXPORTER_PATH@", json.dumps(exporter_path, ensure_ascii=False))
+source = source.replace("@OPENER_PATH@", json.dumps(opener_path, ensure_ascii=False))
 source = source.replace("@FFPROBE_PATH@", json.dumps(ffprobe_path, ensure_ascii=False))
 source = source.replace("@LOG_PATH@", json.dumps(log_path, ensure_ascii=False))
 Path(script_path).write_text(source, encoding="utf-8")
