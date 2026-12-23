@@ -254,7 +254,9 @@ def is_asset_missing(project, filepath):
 def index():
     """Home page with search"""
     query = request.args.get('q', '')
-    project = request.args.get('project', '')
+    selected_projects = [
+        project for project in request.args.getlist('project') if project
+    ]
     file_type = request.args.get('type', '')
     used_status = request.args.get('used', '')
     review_status = request.args.get('status', '')
@@ -273,9 +275,10 @@ def index():
         sql += " AND (tags LIKE ? OR filename LIKE ?)"
         params.extend([f"%{query}%", f"%{query}%"])
     
-    if project:
-        sql += " AND project = ?"
-        params.append(project)
+    if selected_projects:
+        placeholders = ', '.join('?' for _ in selected_projects)
+        sql += f" AND project IN ({placeholders})"
+        params.extend(selected_projects)
     
     if file_type:
         if file_type == 'motion':
@@ -403,7 +406,7 @@ def index():
                          results=results_with_versions, 
                          projects=projects,
                          query=query,
-                         selected_project=project,
+                         selected_projects=selected_projects,
                          selected_type=file_type,
                          selected_used=used_status,
                          selected_status=review_status,

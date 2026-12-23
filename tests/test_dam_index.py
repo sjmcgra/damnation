@@ -178,6 +178,53 @@ class DAMPreviewRouteTest(unittest.TestCase):
 
 
 class DAMFinalCutProButtonTest(unittest.TestCase):
+    def test_index_route_filters_multiple_projects(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            db_path = root / "assets.db"
+            projects_root = root / "projects"
+
+            with patch("dam_index.THUMBNAIL_DIR", root / "thumbnails"):
+                DAMIndexer(db_path=db_path, projects_root=projects_root)
+
+            conn = sqlite3.connect(db_path)
+            try:
+                conn.executemany(
+                    """INSERT INTO assets
+                       (project, filepath, filename, file_type, file_size,
+                        tags, indexed_date, is_bundle)
+                       VALUES (?, ?, ?, 'video/quicktime', 5, '', '2026-11-03', 0)""",
+                    [
+                        ("hokai_ep1", "ep1.mov", "ep1.mov"),
+                        ("hokai_ep2", "ep2.mov", "ep2.mov"),
+                        ("hokai_ep3", "ep3.mov", "ep3.mov"),
+                    ],
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+            original_values = {
+                "DB_PATH": dam_app.DB_PATH,
+                "THUMBNAIL_DIR": dam_app.THUMBNAIL_DIR,
+                "PROJECTS_ROOT": dam_app.PROJECTS_ROOT,
+            }
+            dam_app.DB_PATH = db_path
+            dam_app.THUMBNAIL_DIR = root / "thumbnails"
+            dam_app.PROJECTS_ROOT = projects_root
+            try:
+                response = dam_app.app.test_client().get(
+                    "/?project=hokai_ep1&project=hokai_ep2"
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(b"ep1.mov", response.data)
+                self.assertIn(b"ep2.mov", response.data)
+                self.assertNotIn(b"ep3.mov", response.data)
+                self.assertIn(b'<select name="project" multiple', response.data)
+            finally:
+                for name, value in original_values.items():
+                    setattr(dam_app, name, value)
+
     def test_index_route_renders_asset_path_resolution(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)

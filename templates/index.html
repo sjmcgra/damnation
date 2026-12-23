@@ -780,10 +780,9 @@
             </div>
             
             <div class="filters">
-                <select name="project" onchange="this.form.submit()">
-                    <option value="">All Projects</option>
+                <select name="project" multiple size="4" onchange="this.form.submit()">
                     {% for p in projects %}
-                    <option value="{{ p.project }}" {% if p.project == selected_project %}selected{% endif %}>
+                    <option value="{{ p.project }}" {% if p.project in selected_projects %}selected{% endif %}>
                         {{ p.project }}
                     </option>
                     {% endfor %}
@@ -827,7 +826,7 @@
         </div>
         <div>
             <button type="button" class="btn-small secondary" onclick="manageReviewStatuses()">Manage statuses</button>
-            {% if not show_all %}<a href="?q={{ query }}&project={{ selected_project }}&type={{ selected_type }}&used={{ selected_used }}&status={{ selected_status }}&all=true">Show All</a> | {% endif %}<a href="/stats">📊 Statistics</a>
+            {% if not show_all %}<a href="?q={{ query }}{% for project in selected_projects %}&project={{ project|urlencode }}{% endfor %}&type={{ selected_type }}&used={{ selected_used }}&status={{ selected_status }}&all=true">Show All</a> | {% endif %}<a href="/stats">📊 Statistics</a>
         </div>
     </div>
     
@@ -989,7 +988,7 @@
     {% if not show_all and total_pages > 1 %}
     <div class="pagination">
         {% if has_prev %}
-        <a href="?q={{ query }}&project={{ selected_project }}&type={{ selected_type }}&used={{ selected_used }}&status={{ selected_status }}&page={{ page - 1 }}" class="btn-pagination">← Previous</a>
+        <a href="?q={{ query }}{% for project in selected_projects %}&project={{ project|urlencode }}{% endfor %}&type={{ selected_type }}&used={{ selected_used }}&status={{ selected_status }}&page={{ page - 1 }}" class="btn-pagination">← Previous</a>
         {% else %}
         <span class="btn-pagination-disabled">← Previous</span>
         {% endif %}
@@ -999,7 +998,7 @@
         </div>
         
         {% if has_next %}
-        <a href="?q={{ query }}&project={{ selected_project }}&type={{ selected_type }}&used={{ selected_used }}&status={{ selected_status }}&page={{ page + 1 }}" class="btn-pagination">Next →</a>
+        <a href="?q={{ query }}{% for project in selected_projects %}&project={{ project|urlencode }}{% endfor %}&type={{ selected_type }}&used={{ selected_used }}&status={{ selected_status }}&page={{ page + 1 }}" class="btn-pagination">Next →</a>
         {% else %}
         <span class="btn-pagination-disabled">Next →</span>
         {% endif %}
